@@ -1,7 +1,7 @@
 name: Controleer wedstrijden
 on:
   schedule:
-    - cron: "17 * * * *"   # elk uur, op minuut 17
+    - cron: "0 6,18 * * *"   # 06:00 en 18:00 UTC Winter: 7:00 en 19:00 Zomer: 8:00 en 20:00
   workflow_dispatch:        # ook handmatig te starten
 
 permissions:
