@@ -12,6 +12,19 @@ STATE_FILE = "state.json"
 FIELDS = {"DTSTART": "Datum/uur", "LOCATION": "Locatie", "SUMMARY": "Wedstrijd", "STATUS": "Status"}
 
 
+# Alleen echte wedstrijden: "THUIS - UIT (U12 A)". Reclame-items van foot24
+# (brochure, "Update kalender", ...) eindigen niet op een ploegcode tussen haakjes.
+MATCH_RE = re.compile(r" - .+\(U\d+[^)]*\)\s*$")
+
+
+def is_match(ev):
+    return bool(MATCH_RE.search(ev.get("SUMMARY", "")))
+
+
+def only_matches(events):
+    return {uid: ev for uid, ev in events.items() if is_match(ev)}
+
+
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "wedstrijdmelder/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -84,12 +97,12 @@ def main():
 
     for team, url in feeds:
         team, url = team.strip(), url.strip()
-        events = parse_ics(fetch(url))
+        events = only_matches(parse_ics(fetch(url)))
         if not events:
             sys.exit(f"Geen wedstrijden gevonden voor {team}: feed leeg of formaat gewijzigd.")
         new_state[team] = events
         if team in state:
-            all_msgs += diff(team, state[team], events)
+            all_msgs += diff(team, only_matches(state[team]), events)
 
     if all_msgs and topic:
         # ntfy-berichten zijn beperkt in lengte; splits indien nodig
