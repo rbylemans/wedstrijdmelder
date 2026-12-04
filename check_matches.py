@@ -104,6 +104,8 @@ def main():
         if team in state:
             all_msgs += diff(team, only_matches(state[team]), events)
 
+    if all_msgs and not topic:
+        print("WAARSCHUWING: NTFY_TOPIC is leeg, er is GEEN melding verstuurd.")
     if all_msgs and topic:
         # ntfy-berichten zijn beperkt in lengte; splits indien nodig
         chunk = ""
@@ -113,6 +115,7 @@ def main():
             chunk += m + "\n\n"
         if chunk:
             notify(topic, chunk.strip())
+        print(f"Melding verstuurd naar ntfy-topic '{topic[:4]}...' ({len(all_msgs)} wijziging(en)).")
     print("\n\n".join(all_msgs) or ("Eerste run: basis opgeslagen." if first_run else "Geen wijzigingen."))
 
     json.dump(new_state, open(STATE_FILE, "w"), ensure_ascii=False, indent=1, sort_keys=True)
