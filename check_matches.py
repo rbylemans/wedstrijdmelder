@@ -25,6 +25,18 @@ def only_matches(events):
     return {uid: ev for uid, ev in events.items() if is_match(ev)}
 
 
+def rekey(events):
+    """Sleutel op wedstrijdnaam (zonder emoji) i.p.v. UID, want UID's wisselen."""
+    out = {}
+    for ev in sorted(events.values(), key=lambda e: (e["SUMMARY"], e["DTSTART"])):
+        base = re.sub(r"^[^\w]+", "", ev["SUMMARY"]).strip()
+        key, n = base, 2
+        while key in out:
+            key, n = f"{base} #{n}", n + 1
+        out[key] = ev
+    return out
+
+
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "wedstrijdmelder/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -95,14 +107,26 @@ def main():
     first_run = not state
     all_msgs, new_state = [], {}
 
+    strikes = state.get("__strikes__", {})
+    new_strikes = {}
     for team, url in feeds:
         team, url = team.strip(), url.strip()
-        events = only_matches(parse_ics(fetch(url)))
+        events = rekey(only_matches(parse_ics(fetch(url))))
         if not events:
             sys.exit(f"Geen wedstrijden gevonden voor {team}: feed leeg of formaat gewijzigd.")
+        old = rekey(only_matches(state[team])) if team in state else None
+        print(f"{team}: {len(events)} wedstrijden in feed" + (f", {len(old)} in vorige stand" if old else ""))
+        # Beveiliging: feed lijkt onvolledig (veel minder wedstrijden dan vorige keer)
+        if old and len(old) >= 5 and len(events) < len(old) * 0.5 and strikes.get(team, 0) < 2:
+            print(f"WAARSCHUWING {team}: feed lijkt onvolledig, deze controle wordt overgeslagen.")
+            new_state[team] = state[team]
+            new_strikes[team] = strikes.get(team, 0) + 1
+            continue
         new_state[team] = events
-        if team in state:
-            all_msgs += diff(team, only_matches(state[team]), events)
+        if old is not None:
+            all_msgs += diff(team, old, events)
+
+    new_state["__strikes__"] = new_strikes
 
     if all_msgs and not topic:
         print("WAARSCHUWING: NTFY_TOPIC is leeg, er is GEEN melding verstuurd.")
